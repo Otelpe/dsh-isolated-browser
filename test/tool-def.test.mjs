@@ -1,12 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ToolArgsError, defineLocalTool, specToJsonSchema, validateAgainstSchema } from '../lib/tool-def.js';
+import { buildToolSpecs } from '../lib/tool-specs.js';
 
 test('属性里的 required: true 被提到父级 required 数组', () => {
   const schema = specToJsonSchema({ url: { type: 'string', required: true }, note: { type: 'string' } });
   assert.deepEqual(schema.required, ['url']);
   assert.equal(schema.properties.url.type, 'string');
   assert.equal('required' in schema.properties.url, false);
+});
+
+test('required: false 必须被丢弃，绝不留在属性里', () => {
+  const schema = specToJsonSchema({ url: { type: 'string', required: false } });
+  assert.equal('required' in schema.properties.url, false);
+  assert.equal(schema.required, undefined);
+  // 这正是把 DeepSeek 请求打成 400 的那颗地雷：布尔 required 被当成数组校验。
+  assert.equal(JSON.stringify(schema).includes('"required":false'), false);
+});
+
+test('嵌套对象里的 required: false 同样被丢弃', () => {
+  const schema = specToJsonSchema({
+    box: { type: 'object', properties: { w: { type: 'integer', required: false } } },
+  });
+  assert.equal('required' in schema.properties.box.properties.w, false);
 });
 
 test('嵌套对象的必填各自归位', () => {
@@ -81,4 +97,25 @@ test('参数不合法时抛 ToolArgsError', async () => {
     assert.match(error.message, /x is required/);
     return true;
   });
+});
+
+test('每个真实工具生成的 schema 都合法：required 只能是数组', () => {
+  const walk = (node, path) => {
+    if (node === null || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach((item, i) => walk(item, path + '[' + i + ']'));
+      return;
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'required') {
+        assert.ok(Array.isArray(value), path + '.required must be an array, got ' + JSON.stringify(value));
+      }
+      walk(value, path + '.' + key);
+    }
+  };
+  for (const spec of buildToolSpecs({})) {
+    const tool = defineLocalTool(spec);
+    walk(tool.parameters, spec.name + '.parameters');
+    walk(tool.output.schema, spec.name + '.output.schema');
+  }
 });

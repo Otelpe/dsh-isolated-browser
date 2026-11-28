@@ -70,8 +70,11 @@ function convertNode(node: unknown): Record<string, unknown> & { __required?: bo
   if (!isRecord(node)) return {};
   const out: Record<string, unknown> & { __required?: boolean } = {};
   for (const [key, value] of Object.entries(node)) {
-    if (key === 'required' && value === true) {
-      out.__required = true;
+    // required 在简化规格里是布尔标记，在 JSON Schema 里必须是字符串数组。
+    // 两种值都必须在这里吃掉：漏掉 required: false 会把布尔值塞进属性，
+    // DeepSeek 的工具 schema 校验会直接拒掉整个请求（false is not of type "array"）。
+    if (key === 'required' && typeof value === 'boolean') {
+      if (value) out.__required = true;
       continue;
     }
     if (key === 'properties' && isRecord(value)) {
