@@ -1,0 +1,4 @@
+{
+  "name": "Isolated Browser",
+  "description": "Drive web pages in a headless browser of your own: no window on screen, no stolen focus, no access to the user's tabs."
+}

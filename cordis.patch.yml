@@ -1,0 +1,5 @@
+# 把插件插进 profile 的层栈。name 必须与包名一致，加载器才认得它。
+- insert:
+    - id: dsh-isolated-browser
+      name: 'dsh-isolated-browser'
+      config: {}
